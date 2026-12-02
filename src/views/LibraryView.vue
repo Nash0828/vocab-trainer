@@ -174,6 +174,7 @@ onActivated(() => {
   window.scrollTo(0, savedScrollTop)
   // 从答题页"更正"跳来：自动筛选当前词句并直接进入编辑态（处理一次后清参，避免重复触发）
   handleEditEntry()
+  handleSearchEntry()
   // 从背诵页返回：自动重新打开刚才背诵的词句详情（覆盖页面刷新丢失弹框状态的场景；详情还开着则不重复打开）
   try {
     const raw = sessionStorage.getItem('vt_back_detail')
@@ -223,6 +224,20 @@ function handleEditEntry() {
   statusFilter.value = 'all'
   const w = words.value.find((x) => String(x.english || '').trim().toLowerCase() === qWord.toLowerCase())
   if (w) startEdit(w, { lockType: true })
+}
+
+// 从答题页"在词句库中查看"跳来：按带过来的当前词句英文筛选列表（只处理一次后清参）
+function handleSearchEntry() {
+  const q = String(route.query.q || '').trim()
+  if (!q) return
+  router.replace({ path: '/library', query: {} }).catch(() => {})
+  keyword.value = q
+  // 清掉类型/背熟筛选，保证当前词句一定能被筛出来
+  typeFilter.value = 'all'
+  statusFilter.value = 'all'
+  currentPage.value = 1
+  savedScrollTop = 0
+  nextTick(() => { try { window.scrollTo(0, 0) } catch (e) {} })
 }
 
 // 更正结束后回到答题页：还原本次更正临时加的搜索条件，避免下次进入词句库仍被筛住

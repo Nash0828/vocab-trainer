@@ -807,6 +807,15 @@ const current = ref(null)
 
 // ===== 当前题目的答题历史（公共组件 AnswerHistorySheet）=====
 const showHistorySheet = ref(false)
+
+// 跳到词句库并带上当前词句的英文，让列表按它筛选，方便逐条核对/修改
+function openInLibrary() {
+  if (!current.value) return
+  const active = document.activeElement
+  if (active && typeof active.blur === 'function') { try { active.blur() } catch (e) {} }
+  if (showHistorySheet.value) showHistorySheet.value = false
+  router.push({ path: '/library', query: { q: current.value.english } })
+}
 function openHistorySheet() {
   const active = document.activeElement
   if (active && typeof active.blur === 'function') { try { active.blur() } catch (e) {} }
@@ -2628,6 +2637,9 @@ next()
 
       <!-- 答题区（current 为空时不渲染，避免空指针崩溃） -->
       <div v-if="current" class="quiz-card">
+        <button class="quiz-lib-btn" title="在词句库中查看" aria-label="在词句库中查看" @click="openInLibrary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8.5 12.6v-4.3l2 1.4 2-1.4v4.3"/></svg>
+        </button>
         <button class="quiz-history-btn" title="答题历史" aria-label="答题历史" @click="openHistorySheet">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></svg>
         </button>
@@ -4689,6 +4701,28 @@ next()
 }
 
 /* 答题历史：位于眼睛图标左侧 */
+/* 词句库：历史按钮左侧，点开按当前英文在词句库筛选 */
+.quiz-lib-btn {
+  position: absolute;
+  top: 12px;
+  right: 102px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  border-radius: 50%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.quiz-lib-btn:active {
+  background: rgba(0, 0, 0, 0.06);
+}
+
 .quiz-history-btn {
   position: absolute;
   top: 12px;
