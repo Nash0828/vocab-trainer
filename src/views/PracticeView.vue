@@ -1018,6 +1018,8 @@ function autoGrowAnswer(e) {
   const full = el.scrollHeight + borderY
   el.style.height = Math.min(full, max) + 'px'
   el.style.overflowY = full > max ? 'auto' : 'hidden'
+  // 多行输入框长高后底边可能重新被键盘挡住，键盘开着就再对齐一次
+  if (answerFocus.value && kbOpen()) scheduleKeyboardAlign()
 }
 
 // 清空按钮、换题、更正等通过代码改 answer 时，同样重算高度（切题时缩回初始两行）
@@ -1125,6 +1127,64 @@ function refocusInput() {
     try { el.focus() } catch (e) {}
   }
 }
+// 软键盘弹起后把答案输入框停在“键盘上沿正上方”（留 12px 呼吸位）。
+// 答题页内容通常刚好一屏（滚动余量为 0），键盘一弹起页面就没有可滚空间，
+// 所以聚焦期间给 .practice 补一段底部留白，页面才滚得动；再用 visualViewport
+// 的实测高度算出唯一目标位置，只对齐一次，避免键盘动画中反复滚动造成跳动。
+const KB_GAP = 12
+let kbAlignTimer = null
+let kbSettleTimer = null
+
+function kbPage() {
+  return document.querySelector('.practice')
+}
+function kbInputEl() {
+  return answerInput.value || document.querySelector('.quiz-input textarea, .quiz-input input')
+}
+// 键盘是否真的弹起：visualViewport 明显矮于窗口高度
+function kbOpen() {
+  const vv = window.visualViewport
+  return !!vv && vv.height < window.innerHeight - 60
+}
+function alignInputToKeyboard() {
+  const el = kbInputEl()
+  if (!el || !kbOpen()) return
+  const rect = el.getBoundingClientRect()
+  if (!rect.height) return
+  const vv = window.visualViewport
+  const vTop = vv.offsetTop
+  const vBottom = vv.offsetTop + vv.height
+  // 输入框被键盘挡住 → 往下滚到“底边贴在键盘上沿-12px”
+  if (rect.bottom > vBottom - KB_GAP) {
+    window.scrollBy(0, rect.bottom - (vBottom - KB_GAP))
+    return
+  }
+  // 输入框被顶到可视区上沿（个别机型会滚过头把题目顶出）→ 往回收一点
+  if (rect.top < vTop + 8) {
+    window.scrollBy(0, rect.top - (vTop + 8))
+  }
+}
+function scheduleKeyboardAlign() {
+  const page = kbPage()
+  if (page) page.classList.add('kb-open')
+  if (kbAlignTimer) clearTimeout(kbAlignTimer)
+  if (kbSettleTimer) clearTimeout(kbSettleTimer)
+  // 键盘动画结束（约 300~400ms）后再对齐，期间不动页面
+  kbAlignTimer = setTimeout(alignInputToKeyboard, 420)
+}
+// visualViewport 尺寸变化即键盘开始/结束弹动：等变化停下来再对齐一次
+function onVisualViewportResize() {
+  if (!answerFocus.value) return
+  if (kbSettleTimer) clearTimeout(kbSettleTimer)
+  kbSettleTimer = setTimeout(alignInputToKeyboard, 140)
+}
+function releaseKeyboardAlign() {
+  if (kbAlignTimer) { clearTimeout(kbAlignTimer); kbAlignTimer = null }
+  if (kbSettleTimer) { clearTimeout(kbSettleTimer); kbSettleTimer = null }
+  const page = kbPage()
+  if (page) page.classList.remove('kb-open')
+}
+
 function speakKeepFocus(word, type = 0, onDone = null, key = '') {
   speak(word, type, onDone, key)
   refocusInput()
@@ -2459,9 +2519,14 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onGlobalKeydown)
   document.removeEventListener('click', closeWordBubble)
   window.removeEventListener('vt:data-refreshed', onDataRefreshed)
+  if (window.visualViewport) window.visualViewport.removeEventListener('resize', onVisualViewportResize)
+  releaseKeyboardAlign()
   clearAutoTimer()
   if (todayInterval) clearInterval(todayInterval)
 })
+
+// 键盘弹起/收起的尺寸变化交给 visualViewport 监听，等动画停下再对齐一次
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onVisualViewportResize)
 
 // 首次进入时准备第一题并刷新今日统计
 refreshToday()
@@ -2674,8 +2739,8 @@ next()
             autocorrect="off"
             placeholder="输入英文"
             :disabled="inputDisabled"
-            @focus="focusEnabled = true; answerFocus = true"
-            @blur="answerFocus = false"
+            @focus="focusEnabled = true; answerFocus = true; scheduleKeyboardAlign()"
+            @blur="answerFocus = false; releaseKeyboardAlign()"
             @keyup.enter="submit"
             autocomplete="off"
             autocapitalize="off"
@@ -2692,8 +2757,8 @@ next()
             placeholder="输入英文"
             @input="autoGrowAnswer"
             :disabled="inputDisabled"
-            @focus="focusEnabled = true; answerFocus = true"
-            @blur="answerFocus = false"
+            @focus="focusEnabled = true; answerFocus = true; scheduleKeyboardAlign()"
+            @blur="answerFocus = false; releaseKeyboardAlign()"
             autocomplete="off"
             autocapitalize="off"
             spellcheck="false"
@@ -3419,6 +3484,12 @@ next()
 <style scoped>
 .practice {
   padding: 8px 0 16px;
+}
+
+/* 输入框聚焦（软键盘弹起）期间补一段底部留白：答题页通常刚好一屏，
+   没有这段留白页面滚不动，输入框会被键盘挡住 */
+.practice.kb-open {
+  padding-bottom: 62vh;
 }
 
 .empty-state {
