@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import { useWords, refreshAll } from '../composables/useWords'
 import { api } from '../api/index.js'
 import { isValidEnglish } from '../utils/englishValidate.js'
@@ -59,6 +59,23 @@ function pickType(t) {
   showTypePicker.value = false
   nextTick(autoSizePhraseEn)
 }
+
+// 快捷键：Ctrl+1 单词 / Ctrl+2 短语 / Ctrl+3 句子（Alt+1/2/3 同效，浏览器占用 Ctrl+数字切标签时可用）
+const shortcutMap = { 1: 'word', 2: 'phrase', 3: 'sentence' }
+function onTypeShortcut(e) {
+  if (e.metaKey || e.isComposing) return
+  const withCtrl = e.ctrlKey && !e.altKey && !e.shiftKey
+  const withAlt = e.altKey && !e.ctrlKey && !e.shiftKey
+  if (!withCtrl && !withAlt) return
+  const t = shortcutMap[e.key]
+  if (!t) return
+  e.preventDefault()
+  if (form.type !== t) pickType(t)
+  else showTypePicker.value = false
+}
+onActivated(() => window.addEventListener('keydown', onTypeShortcut))
+onDeactivated(() => window.removeEventListener('keydown', onTypeShortcut))
+onUnmounted(() => window.removeEventListener('keydown', onTypeShortcut))
 
 // 短语的英文用多行文本框：默认一行（高度与中文输入框一致），折行时自动增高
 const phraseEnRef = ref(null)
