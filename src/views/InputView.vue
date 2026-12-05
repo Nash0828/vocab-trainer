@@ -76,7 +76,16 @@ function focusField(el) {
   }
 }
 function onTypeShortcut(e) {
-  if (e.metaKey || e.isComposing) return
+  if (e.isComposing) return
+  // Esc：收起词性下拉框
+  if (e.key === 'Escape') {
+    if (showPosPicker.value) {
+      e.preventDefault()
+      showPosPicker.value = false
+    }
+    return
+  }
+  if (e.metaKey) return
   // Alt+C / Alt+E：跳转光标（用 code 判断，避免 Mac 上 Alt 产生特殊字符）
   if (e.altKey && !e.ctrlKey && !e.shiftKey) {
     if (e.code === 'KeyC') {
@@ -419,6 +428,7 @@ function removeLinkPhrase(i) {
               placeholder="如 n. / v. / adj."
               autocomplete="off"
               @focus="onPosFocus"
+              @click="showPosPicker = true"
               @blur="focusPos = false"
               @input="posInput = form.pos"
             />
