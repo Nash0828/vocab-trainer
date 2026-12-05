@@ -292,8 +292,11 @@ function resetForm() {
   form.examples = []
   form.linkWords = []
   form.linkPhrases = []
-  nextTick(autoSizeRemark) // 保存后备注恢复初始单行
   posInput.value = ''
+  nextTick(() => {
+    autoSizeRemark() // 保存后备注恢复初始单行
+    focusField(chineseRef.value) // 保存成功后光标回到中文输入框，方便连续录入
+  })
 }
 
 function clearAllFields() {
