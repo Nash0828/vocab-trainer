@@ -33,10 +33,9 @@ const typeOptions = [
   { value: 'sentence', label: '句子' },
 ]
 const showTypePicker = ref(false)
-// 备注：初始单行高度，聚焦后展开为多行
-const remarkFocused = ref(false)
+// 备注：固定单行高度，聚焦不变；内容超出（折行/换行）时才自动增高
+const remarkRef = ref(null)
 // 清除按钮仅在字段聚焦且有内容时显示（微信风格）
-// remarkFocus 与 remarkFocused 分离：remarkFocused 只管展开（失焦不收回，避免布局变动），remarkFocus 管清除按钮显隐
 const remarkFocus = ref(false)
 const focusChinese = ref(false)
 const focusEnglish = ref(false)
@@ -46,8 +45,19 @@ const exFocusIdx = ref(-1)
 const lwFocusIdx = ref(-1)
 const lpFocusIdx = ref(-1)
 function onRemarkFocus() {
-  remarkFocused.value = true
   remarkFocus.value = true
+  nextTick(autoSizeRemark)
+}
+// 备注自动增高：单行固定 36px，内容折行后按 scrollHeight 增高，最高 160px 内部滚动
+const REMARK_BASE_H = 36
+const REMARK_MAX_H = 160
+function autoSizeRemark() {
+  const el = remarkRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  const h = Math.max(REMARK_BASE_H, Math.min(el.scrollHeight, REMARK_MAX_H))
+  el.style.height = h + 'px'
+  el.style.overflowY = el.scrollHeight > REMARK_MAX_H ? 'auto' : 'hidden'
 }
 function onRemarkBlur() {
   remarkFocus.value = false
@@ -126,7 +136,11 @@ function autoSizePhraseEn() {
   el.style.height = el.scrollHeight + 'px'
 }
 watch(() => form.english, () => nextTick(autoSizePhraseEn))
-watch(() => form.type, () => nextTick(autoSizePhraseEn))
+watch(() => form.type, () => {
+  nextTick(autoSizePhraseEn)
+  nextTick(autoSizeRemark)
+})
+watch(() => form.remark, () => nextTick(autoSizeRemark))
 onMounted(() => nextTick(autoSizePhraseEn))
 
 const posOptions = ['n.', 'v.', 'adj.', 'adv.', 'prep.', 'pron.', 'conj.', 'num.', 'art.']
@@ -278,7 +292,7 @@ function resetForm() {
   form.examples = []
   form.linkWords = []
   form.linkPhrases = []
-  remarkFocused.value = false // 保存后备注恢复初始单行
+  nextTick(autoSizeRemark) // 保存后备注恢复初始单行
   posInput.value = ''
 }
 
@@ -456,14 +470,16 @@ function removeLinkPhrase(i) {
           <label>备注</label>
           <div class="remark-wrap">
             <textarea
+              ref="remarkRef"
               v-model="form.remark"
               class="remark-area"
-              :class="{ expanded: remarkFocused || form.remark }"
+              rows="1"
               placeholder="补充说明"
               autocomplete="off"
               maxlength="500"
               @focus="onRemarkFocus"
               @blur="onRemarkBlur"
+              @input="autoSizeRemark"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             ></textarea>
@@ -485,14 +501,16 @@ function removeLinkPhrase(i) {
           <label>备注</label>
           <div class="remark-wrap">
             <textarea
+              ref="remarkRef"
               v-model="form.remark"
               class="remark-area"
-              :class="{ expanded: remarkFocused || form.remark }"
+              rows="1"
               placeholder="补充说明"
               autocomplete="off"
               maxlength="500"
               @focus="onRemarkFocus"
               @blur="onRemarkBlur"
+              @input="autoSizeRemark"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             ></textarea>
@@ -879,16 +897,12 @@ function removeLinkPhrase(i) {
   border: none;
   border-radius: 0;
   font-size: 15px;
-  line-height: 1.4;
+  line-height: 20px;
   outline: none;
   background: transparent;
   resize: none;
   overflow-y: hidden;
-  transition: height 0.18s ease;
-}
-.form-item .remark-area.expanded {
-  height: 76px;
-  min-height: 76px;
+  box-sizing: border-box;
 }
 .ex-help {
   position: relative;
