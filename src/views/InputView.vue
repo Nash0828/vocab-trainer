@@ -62,8 +62,34 @@ function pickType(t) {
 
 // 快捷键：Ctrl+1 单词 / Ctrl+2 短语 / Ctrl+3 句子（Alt+1/2/3 同效，浏览器占用 Ctrl+数字切标签时可用）
 const shortcutMap = { 1: 'word', 2: 'phrase', 3: 'sentence' }
+// Alt+C 光标跳到中文，Alt+E 光标跳到英文（光标停在末尾）
+const chineseRef = ref(null)
+const englishRef = ref(null)
+function focusField(el) {
+  if (!el) return
+  el.focus()
+  const len = el.value ? el.value.length : 0
+  try {
+    el.setSelectionRange(len, len)
+  } catch (err) {
+    /* 某些输入类型不支持 setSelectionRange，忽略 */
+  }
+}
 function onTypeShortcut(e) {
   if (e.metaKey || e.isComposing) return
+  // Alt+C / Alt+E：跳转光标（用 code 判断，避免 Mac 上 Alt 产生特殊字符）
+  if (e.altKey && !e.ctrlKey && !e.shiftKey) {
+    if (e.code === 'KeyC') {
+      e.preventDefault()
+      focusField(chineseRef.value)
+      return
+    }
+    if (e.code === 'KeyE') {
+      e.preventDefault()
+      focusField(englishRef.value)
+      return
+    }
+  }
   const withCtrl = e.ctrlKey && !e.altKey && !e.shiftKey
   const withAlt = e.altKey && !e.ctrlKey && !e.shiftKey
   if (!withCtrl && !withAlt) return
@@ -79,6 +105,11 @@ onUnmounted(() => window.removeEventListener('keydown', onTypeShortcut))
 
 // 短语的英文用多行文本框：默认一行（高度与中文输入框一致），折行时自动增高
 const phraseEnRef = ref(null)
+// 短语英文文本框同时供自动增高与 Alt+E 跳转使用
+function setPhraseEnRef(el) {
+  phraseEnRef.value = el
+  englishRef.value = el
+}
 function autoSizePhraseEn() {
   const el = phraseEnRef.value
   if (!el) return
@@ -304,6 +335,7 @@ function removeLinkPhrase(i) {
           <div class="input-wrap">
             <input
               v-if="form.type !== 'sentence'"
+              ref="chineseRef"
               v-model="form.chinese"
               type="text"
               placeholder="请输入中文"
@@ -315,6 +347,7 @@ function removeLinkPhrase(i) {
             />
             <textarea
               v-else
+              ref="chineseRef"
               v-model="form.chinese"
               rows="2"
               placeholder="请输入中文"
@@ -334,6 +367,7 @@ function removeLinkPhrase(i) {
           <div class="input-wrap">
             <input
               v-if="form.type === 'word'"
+              ref="englishRef"
               v-model="form.english"
               type="text"
               placeholder="请输入英文"
@@ -345,7 +379,7 @@ function removeLinkPhrase(i) {
             />
             <textarea
               v-else-if="form.type === 'phrase'"
-              ref="phraseEnRef"
+              :ref="setPhraseEnRef"
               v-model="form.english"
               class="phrase-en"
               rows="1"
@@ -360,6 +394,7 @@ function removeLinkPhrase(i) {
             ></textarea>
             <textarea
               v-else
+              ref="englishRef"
               v-model="form.english"
               rows="2"
               placeholder="请输入英文"
