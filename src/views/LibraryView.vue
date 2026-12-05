@@ -30,10 +30,9 @@ const editingId = ref(null)
 const editLockType = ref(false) // 从答题页进入的更正：类型字段只读
 const savingEdit = ref(false)
 const editForm = reactive({ chinese: '', english: '', pos: '', type: 'word', caseSensitive: false, remark: '', phrases: [], examples: [''], linkWords: [], linkPhrases: [] })
-// 编辑态备注：初始单行高度，聚焦后展开为多行
-const editRemarkFocused = ref(false)
+// 编辑态备注：固定单行高度，聚焦不变；内容超出（折行）时才自动增高
+const editRemarkRef = ref(null)
 // 清除按钮仅在字段聚焦且有内容时显示（微信风格）
-// editRemarkFocus 与 editRemarkFocused 分离：前者管清除按钮显隐，后者只管展开（失焦不收回）
 const editRemarkFocus = ref(false)
 const editFocusChinese = ref(false)
 const editFocusEnglish = ref(false)
@@ -43,8 +42,23 @@ const editExFocusIdx = ref(-1)
 const editLwFocusIdx = ref(-1)
 const editLpFocusIdx = ref(-1)
 function onEditRemarkFocus() {
-  editRemarkFocused.value = true
   editRemarkFocus.value = true
+  nextTick(autoSizeEditRemark)
+}
+// 备注自动增高：单行 36px（含 1px 上下边框），内容折行后逐行增高，最高 160px 内部滚动
+const EDIT_REMARK_BASE_H = 36
+const EDIT_REMARK_MAX_H = 160
+function autoSizeEditRemark() {
+  const raw = editRemarkRef.value
+  // ref 处于 v-for 内，可能是数组：取当前正在编辑的那个
+  const el = Array.isArray(raw) ? raw.filter(Boolean)[0] : raw
+  if (!el) return
+  el.style.height = 'auto'
+  const border = el.offsetHeight - el.clientHeight // 上下边框高度（border-box）
+  const need = el.scrollHeight + border
+  const h = Math.max(EDIT_REMARK_BASE_H, Math.min(need, EDIT_REMARK_MAX_H))
+  el.style.height = h + 'px'
+  el.style.overflowY = need > EDIT_REMARK_MAX_H ? 'auto' : 'hidden'
 }
 function onEditRemarkBlur() {
   editRemarkFocus.value = false
@@ -1018,7 +1032,7 @@ function startEdit(word, opts = {}) {
   editForm.type = ['word', 'phrase', 'sentence'].includes(word.type) ? word.type : 'word'
   editForm.caseSensitive = !!word.caseSensitive
   editForm.remark = word.remark || ''
-  editRemarkFocused.value = false // 每次进入编辑态恢复备注初始单行（有备注内容时由 expanded 条件自动展开）
+  nextTick(autoSizeEditRemark) // 每次进入编辑态按实际内容计算备注高度
   // 带出关联例句（多条）；无关联时默认显示一个空框
   const linked = (word.examples && word.examples.length) ? word.examples : (word.exampleId ? [words.value.find((x) => Number(x.id) === Number(word.exampleId) && x.type === 'sentence')].filter(Boolean) : [])
   const phs = linked.filter((x) => x && x.type === 'phrase').map((x) => x.english)
@@ -1048,8 +1062,12 @@ function autoSizeEditPhraseEn() {
   el.style.height = el.scrollHeight + extra + 'px'
 }
 watch(() => editForm.english, () => nextTick(autoSizeEditPhraseEn))
-watch(() => editForm.type, () => nextTick(autoSizeEditPhraseEn))
+watch(() => editForm.type, () => {
+  nextTick(autoSizeEditPhraseEn)
+  nextTick(autoSizeEditRemark)
+})
 watch(editingId, () => nextTick(autoSizeEditPhraseEn))
+watch(() => editForm.remark, () => nextTick(autoSizeEditRemark))
 
 async function saveEdit(word) {
   if (!editForm.chinese.trim() || !editForm.english.trim()) {
@@ -1303,7 +1321,7 @@ function formatTime(ts) {
           <div v-if="editForm.type !== 'word'" class="remark-row">
             <span class="remark-label">备注</span>
             <div class="input-wrap">
-              <textarea v-model="editForm.remark" class="remark-area" :class="{ expanded: editRemarkFocused || editForm.remark }" placeholder="补充说明" maxlength="500" @focus="onEditRemarkFocus" @blur="onEditRemarkBlur"></textarea>
+              <textarea ref="editRemarkRef" v-model="editForm.remark" class="remark-area" rows="1" placeholder="补充说明" maxlength="500" @focus="onEditRemarkFocus" @blur="onEditRemarkBlur" @input="autoSizeEditRemark"></textarea>
               <button v-if="editForm.remark && editRemarkFocus" class="clear-btn area-clear" type="button" @mousedown.prevent @click="editForm.remark = ''" title="清空内容" aria-label="清空备注">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
@@ -1322,7 +1340,7 @@ function formatTime(ts) {
             <div class="remark-row">
               <span class="remark-label">备注</span>
               <div class="input-wrap">
-                <textarea v-model="editForm.remark" class="remark-area" :class="{ expanded: editRemarkFocused || editForm.remark }" placeholder="补充说明" maxlength="500" @focus="onEditRemarkFocus" @blur="onEditRemarkBlur"></textarea>
+                <textarea ref="editRemarkRef" v-model="editForm.remark" class="remark-area" rows="1" placeholder="补充说明" maxlength="500" @focus="onEditRemarkFocus" @blur="onEditRemarkBlur" @input="autoSizeEditRemark"></textarea>
                 <button v-if="editForm.remark && editRemarkFocus" class="clear-btn area-clear" type="button" @mousedown.prevent @click="editForm.remark = ''" title="清空内容" aria-label="清空备注">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
@@ -1979,20 +1997,15 @@ function formatTime(ts) {
   box-sizing: border-box;
   height: 36px;
   min-height: 36px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: 1px solid #e5e5e5;
   border-radius: 6px;
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 20px;
   outline: none;
   background: #fff;
   resize: none;
   overflow-y: hidden;
-  transition: height 0.18s ease;
-}
-.remark-area.expanded {
-  height: 76px;
-  min-height: 76px;
 }
 .remark-area:focus {
   border-color: #e5e5e5;
