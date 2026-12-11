@@ -825,6 +825,28 @@ function closeHistorySheet() {
   showHistorySheet.value = false
 }
 
+// ===== 备注气泡：卡片左上角便签图标，点击后在图标下方以气泡展示当前词句的备注 =====
+// 备注为空时不显示该图标
+const hasRemark = computed(() => String(current.value?.remark || '').trim().length > 0)
+const showRemarkBubble = ref(false)
+function closeRemarkBubble() {
+  showRemarkBubble.value = false
+  document.removeEventListener('click', closeRemarkBubble)
+}
+function openRemarkBubble() {
+  if (!hasRemark.value) return
+  showRemarkBubble.value = true
+  // 延迟挂载，避免本次点击立刻把气泡关掉
+  document.removeEventListener('click', closeRemarkBubble)
+  setTimeout(() => document.addEventListener('click', closeRemarkBubble), 0)
+}
+function toggleRemarkBubble() {
+  if (showRemarkBubble.value) closeRemarkBubble()
+  else openRemarkBubble()
+}
+// 换题/清空当前题时收起，避免残留上一题的备注
+watch(current, () => closeRemarkBubble())
+
 // 中文释义显示/隐藏（仅当前页面会话内跨题保持，刷新页面恢复显示）
 const showChinese = ref(true)
 function toggleChinese() {
@@ -2316,6 +2338,7 @@ function onGlobalKeydown(e) {
   if (e.key === 'Escape') {
     if (dictModal.value) closeDict()
     else if (wordBubble.value) closeWordBubble()
+    else if (showRemarkBubble.value) closeRemarkBubble()
     return
   }
   // Ctrl+↓：下一题（阻止页面滚动）
@@ -2637,6 +2660,13 @@ next()
 
       <!-- 答题区（current 为空时不渲染，避免空指针崩溃） -->
       <div v-if="current" class="quiz-card">
+        <button v-if="hasRemark" class="quiz-remark-btn" :class="{ 'is-open': showRemarkBubble }" title="查看备注" aria-label="查看备注" @click.stop="toggleRemarkBubble">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><path d="M8.5 11h7"/><path d="M8.5 14.5h4.5"/></svg>
+        </button>
+        <div v-if="hasRemark && showRemarkBubble" class="quiz-remark-bubble" @click.stop>
+          <div class="quiz-remark-arrow"></div>
+          <p class="quiz-remark-text">{{ current.remark }}</p>
+        </div>
         <button class="quiz-lib-btn" title="在词句库中查看" aria-label="在词句库中查看" @click="openInLibrary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8.5 12.6v-4.3l2 1.4 2-1.4v4.3"/></svg>
         </button>
@@ -4676,6 +4706,70 @@ next()
   font-size: 13px;
   color: var(--text-sub);
   margin-bottom: 8px;
+}
+
+/* 备注：卡片左上角气泡图标，点击在原位下方弹出备注气泡（无备注时不显示） */
+.quiz-remark-btn {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.quiz-remark-btn:active {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.quiz-remark-btn.is-open {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--primary);
+}
+
+.quiz-remark-bubble {
+  position: absolute;
+  top: 42px;
+  left: 12px;
+  z-index: 30;
+  max-width: calc(100% - 24px);
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  text-align: left;
+}
+
+.quiz-remark-arrow {
+  position: absolute;
+  top: -5px;
+  left: 19px;
+  width: 9px;
+  height: 9px;
+  background: #fff;
+  border-left: 1px solid rgba(0, 0, 0, 0.08);
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  transform: rotate(45deg);
+}
+
+.quiz-remark-text {
+  margin: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #555;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* 显示/隐藏中文释义：眼睛图标，位于右上角铅笔左侧 */
