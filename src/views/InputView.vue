@@ -117,6 +117,8 @@ function onTypeShortcut(e) {
   e.preventDefault()
   if (form.type !== t) pickType(t)
   else showTypePicker.value = false
+  // 切换类型后光标自动落到中文输入框；类型变化会切换 input/textarea，需等 DOM 更新后再聚焦
+  nextTick(() => focusField(chineseRef.value))
 }
 onActivated(() => window.addEventListener('keydown', onTypeShortcut))
 onDeactivated(() => window.removeEventListener('keydown', onTypeShortcut))
