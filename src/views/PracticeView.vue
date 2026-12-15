@@ -2754,8 +2754,8 @@ next()
               <span
                 v-for="(w, i) in diffResult"
                 :key="i"
-                :class="w.ok === null ? '' : 'word-link ' + (w.ok ? 'diff-ok' : 'diff-bad')"
-                :data-word="w.ok === null ? undefined : stemOf(w.word)"
+                :class="w.punct ? 'diff-punct ' + (w.ok ? 'diff-ok' : 'diff-bad') : 'word-link ' + (w.ok ? 'diff-ok' : 'diff-bad')"
+                :data-word="w.punct ? undefined : stemOf(w.word)"
               >{{ w.word }}</span>
             </span>
           </template>
@@ -5039,6 +5039,11 @@ next()
 }
 .diff-bad {
   color: var(--danger);
+}
+/* 标点与参考答案一致标绿、不一致标红；不加虚线下划线，也不可点查词 */
+.correct-word.diff .diff-punct {
+  cursor: default;
+  padding: 0;
 }
 
 .speak-btn {
