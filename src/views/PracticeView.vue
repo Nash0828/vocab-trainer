@@ -5027,11 +5027,12 @@ next()
   color: var(--danger);
 }
 
-/* 短语/句子逐词对比：答对词绿色，答错词红色 */
+/* 短语/句子逐词对比：答对词绿色，答错词红色，标点保持中性色 */
 .correct-word.diff {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px 6px;
+  color: #333;
 }
 .diff-ok {
   color: var(--success);
