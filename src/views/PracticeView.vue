@@ -4,7 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useWords, loadState, weightedPickIndex } from '../composables/useWords'
 import { useHistory } from '../composables/useHistory'
 import { useWrongBook } from '../composables/useWrongBook'
-import { isAnswerMatch, tokensOf, displayTokensOf, stemOf } from '../utils/wordDiff'
+import { isAnswerMatch, stemOf, diffAnswerWords } from '../utils/wordDiff'
 import { api } from '../api/index.js'
 import AiUsageCard from '../components/AiUsageCard.vue'
 import AnswerHistorySheet from '../components/AnswerHistorySheet.vue'
@@ -1134,18 +1134,7 @@ const inputDisabled = computed(() => {
 // 展示保留正确答案原文（含尾部撇号/句号等标点）；标点中性显示（ok=null）不参与对错
 const diffResult = computed(() => {
   if (!current.value || result.value !== 'wrong' || current.value.type === 'word') return []
-  const cs = !!current.value.caseSensitive
-  const right = tokensOf(current.value.english, cs)
-  const user = tokensOf(answer.value, cs)
-  const words = displayTokensOf(current.value.english)
-  let idx = 0
-  return words.map((w) => {
-    const stem = stemOf(w)
-    if (!stem) return { word: w, ok: null } // 标点：中性
-    const ok = idx < user.length && user[idx] === right[idx]
-    idx++
-    return { word: w, ok }
-  })
+  return diffAnswerWords(current.value.english, answer.value, !!current.value.caseSensitive)
 })
 
 // 点击发音/查词按钮时保持输入框焦点（iOS 键盘不收起）：
