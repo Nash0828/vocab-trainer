@@ -2661,7 +2661,7 @@ next()
       <!-- 答题区（current 为空时不渲染，避免空指针崩溃） -->
       <div v-if="current" class="quiz-card">
         <button v-if="hasRemark" class="quiz-remark-btn" :class="{ 'is-open': showRemarkBubble }" title="查看备注" aria-label="查看备注" @click.stop="toggleRemarkBubble">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10.4"/><circle cx="12" cy="19.2" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"/><path d="M12 7.4v5.8"/><circle cx="12" cy="16.5" r="1.25" fill="currentColor" stroke="none"/></svg>
         </button>
         <div v-if="hasRemark && showRemarkBubble" class="quiz-remark-bubble" @click.stop>
           <div class="quiz-remark-arrow"></div>
