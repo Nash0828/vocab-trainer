@@ -120,7 +120,11 @@ function onTypeShortcut(e) {
   // 切换类型后光标自动落到中文输入框；类型变化会切换 input/textarea，需等 DOM 更新后再聚焦
   nextTick(() => focusField(chineseRef.value))
 }
-onActivated(() => window.addEventListener('keydown', onTypeShortcut))
+onActivated(() => {
+  window.addEventListener('keydown', onTypeShortcut)
+  // KeepAlive 复用时按当前宽度重算备注高度
+  nextTick(autoSizeRemark)
+})
 onDeactivated(() => window.removeEventListener('keydown', onTypeShortcut))
 onUnmounted(() => window.removeEventListener('keydown', onTypeShortcut))
 
@@ -163,10 +167,12 @@ watch(() => form.remark, () => nextTick(autoSizeRemark))
 onMounted(() => {
   nextTick(autoSizePhraseEn)
   nextTick(autoSizeSentence)
+  nextTick(autoSizeRemark)
 })
 // 横竖屏切换后宽度变化，重新按新换行计算高度
 function onViewportResize() {
   autoSizeSentence()
+  autoSizeRemark()
 }
 onMounted(() => window.addEventListener('resize', onViewportResize))
 onUnmounted(() => window.removeEventListener('resize', onViewportResize))
@@ -924,11 +930,13 @@ function removeLinkPhrase(i) {
 /* 备注输入框：初始与普通 input 同高，聚焦或有内容时展开为多行；
    样式与录入页其他输入框一致（无边框、透明背景），需覆盖 .form-item textarea 的 min-height */
 .form-item .remark-area {
+  width: 100%;
   height: 36px;
   min-height: 36px;
   padding: 8px 30px 8px 0;
   border: none;
   border-radius: 0;
+  display: block;
   font-size: 15px;
   line-height: 20px;
   outline: none;
