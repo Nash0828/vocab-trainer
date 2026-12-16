@@ -137,13 +137,39 @@ function autoSizePhraseEn() {
   el.style.height = 'auto'
   el.style.height = el.scrollHeight + 'px'
 }
+// 句子类型的中文/英文多行框：随内容折行自动增高，超过上限后内部滚动
+const SENTENCE_MAX_H = 240
+function autoSizeArea(el) {
+  if (!el) return
+  el.style.height = 'auto'
+  const h = Math.min(el.scrollHeight, SENTENCE_MAX_H)
+  el.style.height = h + 'px'
+  el.style.overflowY = el.scrollHeight > SENTENCE_MAX_H ? 'auto' : 'hidden'
+}
+// 中文/英文 ref 会随类型切换指向不同控件，只在句子类型下按多行框处理
+function autoSizeSentence() {
+  if (form.type !== 'sentence') return
+  autoSizeArea(chineseRef.value)
+  autoSizeArea(englishRef.value)
+}
 watch(() => form.english, () => nextTick(autoSizePhraseEn))
+watch(() => form.chinese, () => nextTick(autoSizeSentence))
 watch(() => form.type, () => {
   nextTick(autoSizePhraseEn)
   nextTick(autoSizeRemark)
+  nextTick(autoSizeSentence)
 })
 watch(() => form.remark, () => nextTick(autoSizeRemark))
-onMounted(() => nextTick(autoSizePhraseEn))
+onMounted(() => {
+  nextTick(autoSizePhraseEn)
+  nextTick(autoSizeSentence)
+})
+// 横竖屏切换后宽度变化，重新按新换行计算高度
+function onViewportResize() {
+  autoSizeSentence()
+}
+onMounted(() => window.addEventListener('resize', onViewportResize))
+onUnmounted(() => window.removeEventListener('resize', onViewportResize))
 
 const posOptions = ['n.', 'v.', 'adj.', 'adv.', 'prep.', 'pron.', 'conj.', 'num.', 'art.']
 const showPosPicker = ref(false)
@@ -380,6 +406,7 @@ function removeLinkPhrase(i) {
               rows="2"
               placeholder="请输入中文"
               autocomplete="off"
+              @input="autoSizeSentence"
               @focus="focusChinese = true"
               @blur="focusChinese = false"
               @keydown.ctrl.enter.prevent="submit"
@@ -427,6 +454,7 @@ function removeLinkPhrase(i) {
               rows="2"
               placeholder="请输入英文"
               autocomplete="off"
+              @input="autoSizeSentence"
               @focus="focusEnglish = true"
               @blur="focusEnglish = false"
               @keydown.ctrl.enter.prevent="submit"
