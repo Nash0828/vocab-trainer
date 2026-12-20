@@ -71,6 +71,7 @@ function pickType(t) {
 }
 
 // 快捷键：Ctrl+1 单词 / Ctrl+2 短语 / Ctrl+3 句子（Alt+1/2/3 同效，浏览器占用 Ctrl+数字切标签时可用）
+// 保存：各输入框 Ctrl+Enter / Cmd+Enter，并同样支持 Alt+Enter（Alt 组合是 Ctrl 组合的并列备选）
 const shortcutMap = { 1: 'word', 2: 'phrase', 3: 'sentence' }
 // Alt+C 光标跳到中文，Alt+E 光标跳到英文（光标停在末尾）
 const chineseRef = ref(null)
@@ -402,6 +403,7 @@ function removeLinkPhrase(i) {
               autocomplete="off"
               @focus="focusChinese = true"
               @blur="focusChinese = false"
+              @keydown.alt.enter.prevent="submit"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             />
@@ -415,6 +417,7 @@ function removeLinkPhrase(i) {
               @input="autoSizeSentence"
               @focus="focusChinese = true"
               @blur="focusChinese = false"
+              @keydown.alt.enter.prevent="submit"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             ></textarea>
@@ -435,6 +438,7 @@ function removeLinkPhrase(i) {
               autocomplete="off"
               @focus="focusEnglish = true"
               @blur="focusEnglish = false"
+              @keydown.alt.enter.prevent="submit"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             />
@@ -450,6 +454,7 @@ function removeLinkPhrase(i) {
               @blur="focusEnglish = false"
               @input="autoSizePhraseEn"
               @keydown.enter.prevent="submit"
+              @keydown.alt.enter.prevent="submit"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             ></textarea>
@@ -463,6 +468,7 @@ function removeLinkPhrase(i) {
               @input="autoSizeSentence"
               @focus="focusEnglish = true"
               @blur="focusEnglish = false"
+              @keydown.alt.enter.prevent="submit"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             ></textarea>
@@ -519,6 +525,7 @@ function removeLinkPhrase(i) {
               @focus="onRemarkFocus"
               @blur="onRemarkBlur"
               @input="autoSizeRemark"
+              @keydown.alt.enter.prevent="submit"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             ></textarea>
@@ -550,6 +557,7 @@ function removeLinkPhrase(i) {
               @focus="onRemarkFocus"
               @blur="onRemarkBlur"
               @input="autoSizeRemark"
+              @keydown.alt.enter.prevent="submit"
               @keydown.ctrl.enter.prevent="submit"
               @keydown.meta.enter.prevent="submit"
             ></textarea>
