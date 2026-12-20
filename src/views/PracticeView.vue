@@ -2359,11 +2359,23 @@ function onGlobalKeydown(e) {
     if (current.value) speakKeepFocus(current.value.english, 0, null, 'main')
     return
   }
-  // 重做：Ctrl+R 或 Alt+R — 答错后重做这一题（答错时阻止浏览器默认刷新并重做；未答错时放行）
-  if ((ctrl && key === 'r') || (altOnly && code === 'KeyR')) {
+  // 重做：Ctrl+R — 答错后重做这一题（答错时阻止浏览器默认刷新并重做；未答错时放行）
+  if (ctrl && key === 'r') {
     if (result.value === 'wrong') {
       e.preventDefault()
       redo()
+    }
+    return
+  }
+  // 重做：Alt+R — 只要本题已有作答或判定，就重置为可作答状态（不限答错）；全新题给提示，避免按了没反应
+  if (altOnly && code === 'KeyR') {
+    e.preventDefault()
+    if (!current.value) return
+    if (result.value || answer.value) {
+      redo()
+      showToast('已重置本题，可重新作答')
+    } else {
+      showToast('本题还没有作答，直接输入答案即可')
     }
     return
   }
