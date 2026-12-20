@@ -2320,9 +2320,13 @@ function setPendingFromQuery() {
   else showToast('原词句在词句库中已改动，没找到对应条目')
 }
 
-// 全局键盘：Ctrl+P 朗读 / Ctrl+N 下一题 / Ctrl+A 显示答案 / Ctrl+Q 查词详情；答错/重做答对后回车进入下一题
+// 全局键盘：Ctrl+P 朗读 / Ctrl+↓ 下一题 / Ctrl+Shift+A 显示答案 / Ctrl+Q 查词详情 / Ctrl+R 重做 / Ctrl+Enter 提交
+// Alt 组合为 Ctrl 组合的并列备选（Alt+P / Alt+↓ / Alt+Shift+A / Alt+Q / Alt+R / Alt+Enter）；字母键用 code 判断，避免 Mac 上 Alt 产生特殊字符
 function onGlobalKeydown(e) {
   const key = (e.key || '').toLowerCase()
+  const code = e.code || ''
+  const ctrl = e.ctrlKey || e.metaKey
+  const altOnly = e.altKey && !ctrl
   // Esc：关闭查词弹框 / 单词气泡
   if (e.key === 'Escape') {
     if (dictModal.value) closeDict()
@@ -2330,41 +2334,41 @@ function onGlobalKeydown(e) {
     else if (showRemarkBubble.value) closeRemarkBubble()
     return
   }
-  // Ctrl+↓：下一题（阻止页面滚动）
-  if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowDown') {
+  // 下一题：Ctrl+↓ 或 Alt+↓（阻止页面滚动）
+  if ((ctrl && e.key === 'ArrowDown') || (altOnly && !e.shiftKey && e.key === 'ArrowDown')) {
     e.preventDefault()
     next()
     return
   }
   // Ctrl+A：恢复浏览器默认的全选行为（不拦截）
-  // Ctrl+Shift+A：显示答案（与 Ctrl+A 全选区分，Answer 首字母）
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && key === 'a') {
+  // 显示答案：Ctrl+Shift+A 或 Alt+Shift+A（与 Ctrl+A 全选区分，Answer 首字母）
+  if (((ctrl && e.shiftKey) || (altOnly && e.shiftKey)) && (key === 'a' || code === 'KeyA')) {
     e.preventDefault()
     revealAnswer()
     return
   }
-  // Ctrl+Q：查询当前单词详情（阻止浏览器默认行为）
-  if ((e.ctrlKey || e.metaKey) && key === 'q') {
+  // 查词：Ctrl+Q 或 Alt+Q（阻止浏览器默认行为）
+  if ((ctrl && key === 'q') || (altOnly && code === 'KeyQ')) {
     e.preventDefault()
     if (current.value) lookupWord(current.value.english, current.value.type || 'word')
     return
   }
-  // Ctrl+P（Mac 为 Cmd+P）：朗读当前单词，阻止浏览器打印对话框；带 key 触发主发音按钮波浪动画，焦点留在输入框
-  if ((e.ctrlKey || e.metaKey) && key === 'p') {
+  // 朗读：Ctrl+P（Mac 为 Cmd+P）或 Alt+P，阻止浏览器打印对话框；带 key 触发主发音按钮波浪动画，焦点留在输入框
+  if ((ctrl && key === 'p') || (altOnly && code === 'KeyP')) {
     e.preventDefault()
     if (current.value) speakKeepFocus(current.value.english, 0, null, 'main')
     return
   }
-  // Ctrl+R：答错后重做这一题（答错时阻止浏览器默认刷新并重做；未答错时放行）
-  if ((e.ctrlKey || e.metaKey) && key === 'r') {
+  // 重做：Ctrl+R 或 Alt+R — 答错后重做这一题（答错时阻止浏览器默认刷新并重做；未答错时放行）
+  if ((ctrl && key === 'r') || (altOnly && code === 'KeyR')) {
     if (result.value === 'wrong') {
       e.preventDefault()
       redo()
     }
     return
   }
-  // Ctrl+Enter：等同于普通输入框的提交效果（提交当前答案）
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+  // 提交：Ctrl+Enter 或 Alt+Enter，等同于普通输入框的提交效果（提交当前答案）
+  if ((ctrl && e.key === 'Enter') || (altOnly && e.key === 'Enter')) {
     e.preventDefault()
     submit()
     return
