@@ -4,7 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useWords, loadState, weightedPickIndex } from '../composables/useWords'
 import { useHistory } from '../composables/useHistory'
 import { useWrongBook } from '../composables/useWrongBook'
-import { isAnswerMatch, stemOf, diffAnswerWords } from '../utils/wordDiff'
+import { isAnswerMatch, stemOf, displayTokensOf, diffUserLine } from '../utils/wordDiff'
 import { api } from '../api/index.js'
 import AiUsageCard from '../components/AiUsageCard.vue'
 import AnswerHistorySheet from '../components/AnswerHistorySheet.vue'
@@ -1130,11 +1130,23 @@ const inputDisabled = computed(() => {
   return false
 })
 
-// 短语/句子答错时：逐词对比用户输入与正确答案，标记对/错单词（忽略标点/空白）
-// 展示保留正确答案原文（含尾部撇号/句号等标点）；标点中性显示（ok=null）不参与对错
-const diffResult = computed(() => {
-  if (!current.value || result.value !== 'wrong' || current.value.type === 'word') return []
-  return diffAnswerWords(current.value.english, answer.value, !!current.value.caseSensitive)
+// 短语/句子答错时：只着色"你写的"行（对齐到的词绿、多写/写错的词红、漏写的词以占位框补出）
+// 参考答案行纯黑展示，仅用于阅读，不参与着色
+const userLine = computed(() => {
+  const empty = { items: [], missing: 0, extra: 0, blank: true }
+  if (!current.value || result.value !== 'wrong' || current.value.type === 'word') return empty
+  if (!String(answer.value || '').trim()) return empty
+  const r = diffUserLine(current.value.english, answer.value, !!current.value.caseSensitive)
+  return { ...r, blank: false }
+})
+// 逐词对比完全一致却仍判错（多为 AI 复核判定），给一句说明，避免"全绿却错"没头绪
+const allMatched = computed(() => {
+  const u = userLine.value
+  return !u.blank && u.missing === 0 && u.extra === 0 && u.items.every((it) => it.ok)
+})
+const refTokens = computed(() => {
+  if (!current.value || current.value.type === 'word') return []
+  return displayTokensOf(current.value.english)
 })
 
 // 点击发音/查词按钮时保持输入框焦点（iOS 键盘不收起）：
@@ -2766,14 +2778,32 @@ next()
             <strong class="correct-word">{{ current.english }}</strong>
           </template>
           <template v-else>
-            <span class="correct-word diff" @click="onAnswerWordClick">
-              <span
-                v-for="(w, i) in diffResult"
-                :key="i"
-                :class="w.punct ? 'diff-punct ' + (w.ok ? 'diff-ok' : 'diff-bad') : 'word-link ' + (w.ok ? 'diff-ok' : 'diff-bad')"
-                :data-word="w.punct ? undefined : stemOf(w.word)"
-              >{{ w.word }}</span>
-            </span>
+            <div class="cmp-line">
+              <span class="cmp-label">你写的</span>
+              <span v-if="userLine.blank" class="cmp-empty">{{ revealed ? '（未作答）' : '（空）' }}</span>
+              <span v-else class="correct-word diff" @click="onAnswerWordClick">
+                <span
+                  v-for="(it, i) in userLine.items"
+                  :key="i"
+                  :class="it.type === 'miss'
+                    ? 'miss-word'
+                    : (it.punct ? 'diff-punct ' + (it.ok ? 'diff-ok' : 'diff-bad') : 'word-link ' + (it.ok ? 'diff-ok' : 'diff-bad'))"
+                  :data-word="it.stem || undefined"
+                >{{ it.word }}</span>
+              </span>
+            </div>
+            <div class="cmp-line">
+              <span class="cmp-label">参考答案</span>
+              <span class="ref-line">
+                <span
+                  v-for="(w, i) in refTokens"
+                  :key="'r' + i"
+                  :class="stemOf(w) ? 'ref-word' : 'ref-punct'"
+                  :data-word="stemOf(w) || undefined"
+                >{{ w }}</span>
+              </span>
+            </div>
+            <div v-if="allMatched" class="cmp-note">逐词对比一致，本句由 AI 复核判定</div>
           </template>
         </div>
 
@@ -5060,6 +5090,60 @@ next()
 .correct-word.diff .diff-punct {
   cursor: default;
   padding: 0;
+}
+
+/* 答错双行对照：「你写的」行承担全部着色，参考答案行纯黑只读 */
+.feedback.wrong .cmp-line {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.cmp-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 26px;
+  color: #9a9a9a;
+  letter-spacing: 0.5px;
+}
+.cmp-empty {
+  font-size: 15px;
+  line-height: 26px;
+  color: #9a9a9a;
+}
+/* 漏写的词：红色虚线占位框，显示参考答案里的原词，可点查词 */
+.miss-word {
+  color: var(--danger);
+  border: 1px dashed rgba(250, 81, 81, 0.7);
+  border-radius: 4px;
+  padding: 0 4px;
+  background: rgba(250, 81, 81, 0.05);
+  font-size: 15px;
+  line-height: 1.5;
+  align-self: center;
+}
+.ref-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 18px;
+  color: #000;
+}
+.ref-word,
+.ref-punct {
+  color: #000;
+}
+.ref-word {
+  cursor: pointer;
+  padding: 0 1px;
+  border-bottom: 1px dashed rgba(0, 0, 0, 0.12);
+}
+.cmp-note {
+  width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  color: #9a9a9a;
 }
 
 .speak-btn {

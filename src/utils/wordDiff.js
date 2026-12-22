@@ -124,6 +124,98 @@ export function diffAnswerWords(rightAnswer, userInput, caseSensitive = false) {
 }
 
 /**
+ * 带缺词占位的"你写的"行：把用户输入按对齐结果渲染，并在漏写的位置插入参考词占位
+ * 说明：只渲染用户自己的词（保留原文大小写/标点），另加 type='miss' 的占位项
+ * @returns {{items: Array<{type:'word'|'miss', word:string, ok:boolean, punct:boolean, stem:string}>, missing:number, extra:number}}
+ */
+export function diffUserLine(rightAnswer, userInput, caseSensitive = false) {
+  const right = tokensOf(rightAnswer, caseSensitive)
+  const userTokens = tokensOf(userInput, caseSensitive)
+  const words = displayTokensOf(userInput)
+  const rightWords = displayTokensOf(rightAnswer)
+  const punctMatch = matchPunct(words, rightWords)
+
+  // 展示 token 下标 → 词干 token 下标（标点为 -1），以及反向映射
+  const stemIdxAt = []
+  const stemDispIdx = []
+  words.forEach((w, di) => {
+    if (stemOf(w)) {
+      stemIdxAt[di] = stemDispIdx.length
+      stemDispIdx.push(di)
+    } else {
+      stemIdxAt[di] = -1
+    }
+  })
+  const rightStemDisp = []
+  rightWords.forEach((w, di) => {
+    if (stemOf(w)) rightStemDisp.push(di)
+  })
+
+  // 词干层编辑脚本（与 lcsAlign 同一套 DP 与中选规则）
+  const n = right.length
+  const m = userTokens.length
+  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0))
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = right[i] === userTokens[j]
+        ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1])
+    }
+  }
+  const events = []
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    if (right[i] === userTokens[j]) {
+      events.push({ op: 'match' })
+      i++
+      j++
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      events.push({ op: 'miss', ri: i })
+      i++
+    } else {
+      events.push({ op: 'extra' })
+      j++
+    }
+  }
+  while (i < n) { events.push({ op: 'miss', ri: i }); i++ }
+  while (j < m) { events.push({ op: 'extra' }); j++ }
+
+  const items = []
+  let di = 0
+  let nextStem = 0
+  let missing = 0
+  let extra = 0
+  // 把 limit 之前的纯标点先输出（此时中间的词都已消费完）
+  const flushPunctBefore = (limit) => {
+    while (di < words.length && di < limit) {
+      const w = words[di]
+      items.push({ type: 'word', word: w, ok: punctMatch.get(di) === true, punct: true, stem: '' })
+      di++
+    }
+  }
+  for (const ev of events) {
+    if (ev.op === 'miss') {
+      const limit = nextStem < stemDispIdx.length ? stemDispIdx[nextStem] : words.length
+      flushPunctBefore(limit)
+      const rdi = rightStemDisp[ev.ri]
+      const w = rdi === undefined ? right[ev.ri] : rightWords[rdi]
+      items.push({ type: 'miss', word: w, ok: false, punct: false, stem: right[ev.ri] })
+      missing++
+    } else {
+      const target = stemDispIdx[nextStem]
+      flushPunctBefore(target)
+      items.push({ type: 'word', word: words[target], ok: ev.op === 'match', punct: false, stem: userTokens[nextStem] || stemOf(words[target]) })
+      if (ev.op === 'extra') extra++
+      di = target + 1
+      nextStem++
+    }
+  }
+  flushPunctBefore(words.length)
+  return { items, missing, extra }
+}
+
+/**
  * 逐词对比：返回用户输入各词的匹配标记（忽略标点/空白），用于着色展示
  * 展示层保留原文大小写与标点；词按 LCS 对齐，标点按标点序列对齐
  * 多写/少写/替换一个词不会让后面所有词跟着标红
