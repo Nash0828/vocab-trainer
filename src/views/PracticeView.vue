@@ -4,7 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useWords, loadState, weightedPickIndex } from '../composables/useWords'
 import { useHistory } from '../composables/useHistory'
 import { useWrongBook } from '../composables/useWrongBook'
-import { isAnswerMatch, stemOf, displayTokensOf, diffUserLine } from '../utils/wordDiff'
+import { isAnswerMatch, stemOf, displayTokensOf, diffUserLine, diffAnswerWords } from '../utils/wordDiff'
 import { api } from '../api/index.js'
 import AiUsageCard from '../components/AiUsageCard.vue'
 import AnswerHistorySheet from '../components/AnswerHistorySheet.vue'
@@ -1138,6 +1138,18 @@ const userLine = computed(() => {
   if (!String(answer.value || '').trim()) return empty
   const r = diffUserLine(current.value.english, answer.value, !!current.value.caseSensitive)
   return { ...r, blank: false }
+})
+// 只有"多写"或"漏写"（且不同时出现）才用双行对照；纯写错/拼错/替换仍用原来的单行着色
+const useCompare = computed(() => {
+  const u = userLine.value
+  if (u.blank) return false
+  return (u.missing > 0) !== (u.extra > 0)
+})
+// 老形式：参考答案单行着色（对上绿、写错红）
+const diffResult = computed(() => {
+  if (!current.value || result.value !== 'wrong' || current.value.type === 'word') return []
+  if (useCompare.value) return []
+  return diffAnswerWords(current.value.english, answer.value, !!current.value.caseSensitive)
 })
 // 逐词对比完全一致却仍判错（多为 AI 复核判定），给一句说明，避免"全绿却错"没头绪
 const allMatched = computed(() => {
@@ -2777,7 +2789,7 @@ next()
           <template v-if="current.type === 'word'">
             <strong class="correct-word">{{ current.english }}</strong>
           </template>
-          <template v-else>
+          <template v-else-if="useCompare">
             <div class="cmp-line">
               <span class="cmp-label">你写的</span>
               <span v-if="userLine.blank" class="cmp-empty">{{ revealed ? '（未作答）' : '（空）' }}</span>
@@ -2803,6 +2815,17 @@ next()
                 >{{ w }}</span>
               </span>
             </div>
+            <div v-if="allMatched" class="cmp-note">逐词对比一致，本句由 AI 复核判定</div>
+          </template>
+          <template v-else>
+            <span class="correct-word diff" @click="onAnswerWordClick">
+              <span
+                v-for="(w, i) in diffResult"
+                :key="i"
+                :class="w.punct ? 'diff-punct ' + (w.ok ? 'diff-ok' : 'diff-bad') : 'word-link ' + (w.ok ? 'diff-ok' : 'diff-bad')"
+                :data-word="w.punct ? undefined : stemOf(w.word)"
+              >{{ w.word }}</span>
+            </span>
             <div v-if="allMatched" class="cmp-note">逐词对比一致，本句由 AI 复核判定</div>
           </template>
         </div>
