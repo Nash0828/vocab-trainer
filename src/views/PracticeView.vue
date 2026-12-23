@@ -4,7 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useWords, loadState, weightedPickIndex } from '../composables/useWords'
 import { useHistory } from '../composables/useHistory'
 import { useWrongBook } from '../composables/useWrongBook'
-import { isAnswerMatch, stemOf, displayTokensOf, diffUserLine, diffAnswerWords } from '../utils/wordDiff'
+import { isAnswerMatch, stemOf, diffUserLine, diffAnswerWords } from '../utils/wordDiff'
 import { api } from '../api/index.js'
 import AiUsageCard from '../components/AiUsageCard.vue'
 import AnswerHistorySheet from '../components/AnswerHistorySheet.vue'
@@ -1156,11 +1156,6 @@ const allMatched = computed(() => {
   const u = userLine.value
   return !u.blank && u.missing === 0 && u.extra === 0 && u.items.every((it) => it.ok)
 })
-const refTokens = computed(() => {
-  if (!current.value || current.value.type === 'word') return []
-  return displayTokensOf(current.value.english)
-})
-
 // 点击发音/查词按钮时保持输入框焦点（iOS 键盘不收起）：
 // @mousedown.prevent 已阻止按钮抢焦点；这里再在手势内把焦点放回输入框
 function refocusInput() {
@@ -2790,31 +2785,17 @@ next()
             <strong class="correct-word">{{ current.english }}</strong>
           </template>
           <template v-else-if="useCompare">
-            <div class="cmp-line">
-              <span class="cmp-label">你写的</span>
-              <span v-if="userLine.blank" class="cmp-empty">{{ revealed ? '（未作答）' : '（空）' }}</span>
-              <span v-else class="correct-word diff" @click="onAnswerWordClick">
-                <span
-                  v-for="(it, i) in userLine.items"
-                  :key="i"
-                  :class="it.type === 'miss'
-                    ? 'miss-word'
-                    : (it.punct ? 'diff-punct ' + (it.ok ? 'diff-ok' : 'diff-bad') : 'word-link ' + (it.ok ? 'diff-ok' : 'diff-bad'))"
-                  :data-word="it.stem || undefined"
-                >{{ it.word }}</span>
-              </span>
-            </div>
-            <div class="cmp-line">
-              <span class="cmp-label">参考答案</span>
-              <span class="ref-line">
-                <span
-                  v-for="(w, i) in refTokens"
-                  :key="'r' + i"
-                  :class="stemOf(w) ? 'ref-word' : 'ref-punct'"
-                  :data-word="stemOf(w) || undefined"
-                >{{ w }}</span>
-              </span>
-            </div>
+            <span v-if="userLine.blank" class="cmp-empty">{{ revealed ? '（未作答）' : '（空）' }}</span>
+            <span v-else class="correct-word diff" @click="onAnswerWordClick">
+              <span
+                v-for="(it, i) in userLine.items"
+                :key="i"
+                :class="it.type === 'miss'
+                  ? 'miss-word'
+                  : (it.punct ? 'diff-punct ' + (it.ok ? 'diff-ok' : 'diff-bad') : 'word-link ' + (it.ok ? 'diff-ok' : 'diff-bad'))"
+                :data-word="it.stem || undefined"
+              >{{ it.word }}</span>
+            </span>
             <div v-if="allMatched" class="cmp-note">逐词对比一致，本句由 AI 复核判定</div>
           </template>
           <template v-else>
@@ -5115,21 +5096,7 @@ next()
   padding: 0;
 }
 
-/* 答错双行对照：「你写的」行承担全部着色，参考答案行纯黑只读 */
-.feedback.wrong .cmp-line {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 8px;
-}
-.cmp-label {
-  flex: 0 0 auto;
-  font-size: 12px;
-  line-height: 26px;
-  color: #9a9a9a;
-  letter-spacing: 0.5px;
-}
+/* 多写/漏写：单行着色（漏词用红色虚线占位框补在原位），不再出「你写的/参考答案」两行 */
 .cmp-empty {
   font-size: 15px;
   line-height: 26px;
@@ -5145,22 +5112,6 @@ next()
   font-size: 15px;
   line-height: 1.5;
   align-self: center;
-}
-.ref-line {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  font-size: 18px;
-  color: #000;
-}
-.ref-word,
-.ref-punct {
-  color: #000;
-}
-.ref-word {
-  cursor: pointer;
-  padding: 0 1px;
-  border-bottom: 1px dashed rgba(0, 0, 0, 0.12);
 }
 .cmp-note {
   width: 100%;
