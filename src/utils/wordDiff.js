@@ -205,7 +205,7 @@ export function diffUserLine(rightAnswer, userInput, caseSensitive = false) {
     } else {
       const target = stemDispIdx[nextStem]
       flushPunctBefore(target)
-      items.push({ type: 'word', word: words[target], ok: ev.op === 'match', punct: false, stem: userTokens[nextStem] || stemOf(words[target]) })
+      items.push({ type: 'word', word: words[target], ok: ev.op === 'match', punct: false, extra: ev.op === 'extra', stem: userTokens[nextStem] || stemOf(words[target]) })
       if (ev.op === 'extra') extra++
       di = target + 1
       nextStem++

@@ -2792,7 +2792,9 @@ next()
                 :key="i"
                 :class="it.type === 'miss'
                   ? 'miss-word'
-                  : (it.punct ? 'diff-punct ' + (it.ok ? 'diff-ok' : 'diff-bad') : 'word-link ' + (it.ok ? 'diff-ok' : 'diff-bad'))"
+                  : (it.punct
+                    ? 'diff-punct ' + (it.ok ? 'diff-ok' : 'diff-bad')
+                    : (it.extra ? 'word-link diff-bad extra-word' : 'word-link ' + (it.ok ? 'diff-ok' : 'diff-bad')))"
                 :data-word="it.stem || undefined"
               >{{ it.word }}</span>
             </span>
@@ -5097,6 +5099,13 @@ next()
 }
 
 /* 多写/漏写：单行着色（漏词用红色虚线占位框补在原位），不再出「你写的/参考答案」两行 */
+/* 多写的词：红色 + 删除线，划掉多余部分（去掉虚线下划线避免与删除线视觉冲突） */
+.correct-word.diff .word-link.extra-word {
+  border-bottom: none;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: rgba(250, 81, 81, 0.8);
+}
 .cmp-empty {
   font-size: 15px;
   line-height: 26px;
