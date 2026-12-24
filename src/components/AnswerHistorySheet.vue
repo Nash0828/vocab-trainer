@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useHistory } from '../composables/useHistory'
+import { diffUserLine } from '../utils/wordDiff'
 
 /** 答题历史底部弹层（微信风格），背诵页与词句库共用 */
 const props = defineProps({
@@ -27,6 +28,26 @@ const stats = computed(() => ({
   total: list.value.length,
   correct: list.value.filter((r) => r.correct).length,
   redo: list.value.filter((r) => r.redo).length,
+}))
+
+/** 该条记录对应的参考答案（优先用当前题目的英文） */
+function refAnswer(r) {
+  return String(props.english || (r && r.english) || '').trim()
+}
+
+/**
+ * 列表渲染数据：答错的记录复用背诵页的逐词判题结果，
+ * 对上绿、写错红、多写红+删除线、漏写红色虚线占位框，一眼看出错在哪。
+ */
+const rows = computed(() => list.value.map((r) => {
+  const ua = String(r.userAnswer || '').trim()
+  const ref = refAnswer(r)
+  if (r.correct || !ua || !ref) return { r, items: null }
+  const d = diffUserLine(ref, ua)
+  // 写错/替换（漏词与多写同时出现）：只保留被划掉的原词，正确写法交给下方「正确：」行，
+  // 避免同一位置既出现占位框又出现删除线，读起来像重复了两个词
+  const items = d.missing > 0 && d.extra > 0 ? d.items.filter((it) => it.type !== 'miss') : d.items
+  return { r, items }
 }))
 
 function fmtTime(ts) {
@@ -87,17 +108,28 @@ function onMaskTouchmove(e) {
           <div class="history-count">共 {{ stats.total }} 次 · 答对 {{ stats.correct }} 次<span v-if="stats.redo"> · 其中重做 {{ stats.redo }} 次</span></div>
         </div>
         <div class="history-body">
-          <div v-if="list.length" class="history-list">
-            <div v-for="(r, i) in list" :key="r.id || i" class="history-item">
+          <div v-if="rows.length" class="history-list">
+            <div v-for="(row, i) in rows" :key="row.r.id || i" class="history-item">
               <div class="history-top">
-                <span class="history-time">{{ fmtTime(r.ts) }}</span>
+                <span class="history-time">{{ fmtTime(row.r.ts) }}</span>
                 <span class="history-tags">
-                  <span v-if="r.redo" class="history-badge redo">重做</span>
-                  <span class="history-badge" :class="r.correct ? 'ok' : 'bad'">{{ r.correct ? '正确' : '错误' }}</span>
+                  <span v-if="row.r.redo" class="history-badge redo">重做</span>
+                  <span class="history-badge" :class="row.r.correct ? 'ok' : 'bad'">{{ row.r.correct ? '正确' : '错误' }}</span>
                 </span>
               </div>
-              <div class="history-answer">{{ r.userAnswer || (r.correct ? '（显示答案）' : '（未记录作答）') }}</div>
-              <div v-if="!r.correct && english" class="history-correct">正确：{{ english }}</div>
+              <div v-if="row.items" class="history-answer diff">
+                <span
+                  v-for="(it, k) in row.items"
+                  :key="k"
+                  :class="it.type === 'miss'
+                    ? 'hi-miss'
+                    : (it.punct
+                      ? 'hi-punct ' + (it.ok ? 'hi-ok' : 'hi-bad')
+                      : (it.extra ? 'hi-bad hi-extra' : (it.ok ? 'hi-ok' : 'hi-bad')))"
+                >{{ it.word }}</span>
+              </div>
+              <div v-else class="history-answer">{{ row.r.userAnswer || (row.r.correct ? '（显示答案）' : '（未记录作答）') }}</div>
+              <div v-if="!row.r.correct && refAnswer(row.r)" class="history-correct">正确：{{ refAnswer(row.r) }}</div>
             </div>
           </div>
           <div v-else class="history-empty">
@@ -231,6 +263,30 @@ function onMaskTouchmove(e) {
   line-height: 1.5;
   word-break: break-word;
   white-space: pre-wrap;
+}
+/* 答错的作答：与背诵页同一套逐词判题着色（对上绿、写错红、多写红+删除线、漏写红色占位框） */
+.history-answer.diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  white-space: normal;
+}
+.hi-ok { color: #07c160; }
+.hi-bad { color: #fa5151; }
+.hi-punct.hi-ok { color: #07c160; }
+.hi-punct.hi-bad { color: #fa5151; }
+.hi-extra {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(250, 81, 81, 0.85);
+}
+.hi-miss {
+  color: #fa5151;
+  border: 1px dashed rgba(250, 81, 81, 0.7);
+  border-radius: 3px;
+  padding: 0 3px;
+  background: rgba(250, 81, 81, 0.05);
 }
 .history-correct {
   margin-top: 4px;
