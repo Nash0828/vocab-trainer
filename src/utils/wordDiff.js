@@ -196,8 +196,12 @@ export function diffUserLine(rightAnswer, userInput, caseSensitive = false) {
   }
   for (const ev of events) {
     if (ev.op === 'miss') {
-      const limit = nextStem < stemDispIdx.length ? stemDispIdx[nextStem] : words.length
-      flushPunctBefore(limit)
+      // 后面还有用户词时，先把该位置之前的标点输出；句子末尾的漏词不先冲标点，
+      // 否则会插在句号后面（如 "…any meat." 漏 "at all" 被排到 "." 之后），
+      // 末尾标点统一留给循环结束后的 flushPunctBefore 处理
+      if (nextStem < stemDispIdx.length) {
+        flushPunctBefore(stemDispIdx[nextStem])
+      }
       const rdi = rightStemDisp[ev.ri]
       const w = rdi === undefined ? right[ev.ri] : rightWords[rdi]
       items.push({ type: 'miss', word: w, ok: false, punct: false, stem: right[ev.ri] })
