@@ -726,7 +726,7 @@ const totalCount = computed(() => words.value.length)
 // ---- 筛选：关键字 + 类型 + 背熟状态（可组合） ----
 const keyword = ref('')
 const searchInputRef = ref(null) // 搜索框引用：清空时保持焦点
-const statusFilter = ref('all') // 'all' | 'mastered' | 'notMastered'
+const statusFilter = ref('all') // 'all' | 'mastered' | 'notMastered' | 'notStarted'
 const typeFilter = ref('all') // 'all' | 'word' | 'phrase' | 'sentence'
 
 const filteredWords = computed(() => {
@@ -744,7 +744,8 @@ const filteredWords = computed(() => {
     const matchStatus =
       statusFilter.value === 'all' ||
       (statusFilter.value === 'mastered' && mastered) ||
-      (statusFilter.value === 'notMastered' && !mastered)
+      (statusFilter.value === 'notMastered' && !mastered) ||
+      (statusFilter.value === 'notStarted' && !(w.count || 0))
     return matchKw && matchType && matchStatus
   })
   // 搜索结果（有关键词时）：英文完全匹配 > 英文前缀匹配 > 英文包含 > 仅中文/备注命中；
@@ -838,6 +839,7 @@ const filterOptions = [
   { value: 'all', label: '全部' },
   { value: 'mastered', label: '已背熟' },
   { value: 'notMastered', label: '未背熟' },
+  { value: 'notStarted', label: '未开始' },
 ]
 
 const typeFilterOptions = [
