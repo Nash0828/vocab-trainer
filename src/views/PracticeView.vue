@@ -1317,6 +1317,22 @@ function stopAudio() {
   } catch (e) {}
 }
 
+// 同一按钮是否正在播放（用于「再点一次＝停止」）；key 为空的是自动播报（答对/重做后自动朗读），不参与切换
+function isSamePlaying(key) {
+  return !!key && audioPlaying.value && playingKey.value === key
+}
+
+// 主动停止：停音频、作废还没下载完的请求、复位动画与播报期间的按钮锁
+function stopSpeaking() {
+  cancelPendingPlay()
+  stopAudio()
+  clearDoneTimer()
+  audioDone = null // 丢弃「播完后才执行」的回调（自动下一题等），停止就是纯停止，不跳到下一题
+  audioPlaying.value = false
+  playingKey.value = ''
+  answeredLock.value = false
+}
+
 // iOS 流式播放缓冲不足会触发 pause（并非播放结束），尝试自动恢复；真正播完由 ended / doneTimer 兜底复位
 function resumeIfPaused() {
   if (!currentAudio || currentAudio.ended) return
@@ -1334,6 +1350,11 @@ function resumeIfPaused() {
 // 旧请求的下载完成后发现代次已过期则直接丢弃（不创建 Audio、不播放），保证同一时刻只有一次发音
 let playSeq = 0
 let playAbort = null
+// 作废尚未完成的下载（用户点「停止」或切到别的按钮时），避免停完又响起来
+function cancelPendingPlay() {
+  playSeq++
+  if (playAbort) { try { playAbort.abort() } catch (e) {} playAbort = null }
+}
 function playTts(text, onEnded, onFail, type = 'word') {
   // _ 时间戳防缓存：历史上句子响应曾被浏览器缓存（max-age=86400），URL 加随机参数强制绕过浏览器/任何缓存层，保证每次实时生成
   const url = `/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(settings.value.sentenceVoice)}&type=${encodeURIComponent(type)}&_=${Date.now()}`
@@ -1372,6 +1393,8 @@ function playTts(text, onEnded, onFail, type = 'word') {
 
 function speak(word, type = 'word', onDone = null, key = '') {
   if (!word) return
+  // 同一个按钮再点一次：停止发声
+  if (isSamePlaying(key)) { stopSpeaking(); return }
   // 防卡死：上次音频未正常结束（audioPlaying 残留 true）时，先停掉并消费旧回调，保证本次能正常播放
   if (audioPlaying.value) {
     stopAudio()
@@ -1395,7 +1418,10 @@ function speak(word, type = 'word', onDone = null, key = '') {
 
 // 英音/美音发音（详情弹框）：有道 dictvoice type=1 英音、type=2 美音（以有道官方页面为准），失败兜底本服务
 function speakAccent(word, accent, key = '') {
-  if (!word || audioPlaying.value) return
+  if (!word) return
+  // 同一个按钮再点一次：停止发声
+  if (isSamePlaying(key)) { stopSpeaking(); return }
+  if (audioPlaying.value) return
   const text = String(word).trim()
   audioPlaying.value = true
   playingKey.value = key
@@ -1666,6 +1692,8 @@ async function openWordBubble(word, el) {
 // 朗读例句（走本服务 /api/tts，豆包发音，完整下载后本地播放）
 function speakSentence(sentence, key = '') {
   if (!sentence) return
+  // 同一个按钮再点一次：停止发声
+  if (isSamePlaying(key)) { stopSpeaking(); return }
   audioPlaying.value = true
   playingKey.value = key
   playTts(String(sentence).trim(), () => {

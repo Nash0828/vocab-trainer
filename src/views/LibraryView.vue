@@ -285,6 +285,20 @@ function stopAudio() {
   } catch (e) {}
 }
 
+// 同一按钮是否正在播放（用于「再点一次＝停止」）；key 为空的是自动朗读，不参与切换
+function isSamePlaying(key) {
+  return !!key && audioPlaying.value && playingKey.value === key
+}
+
+// 主动停止：停音频、作废还没下载完的请求、复位动画
+function stopSpeaking() {
+  cancelPendingPlay()
+  stopAudio()
+  if (doneTimer) { clearTimeout(doneTimer); doneTimer = null }
+  audioPlaying.value = false
+  playingKey.value = ''
+}
+
 // iOS 流式播放缓冲不足会触发 pause（并非播放结束），尝试自动恢复；真正播完由 ended / doneTimer 兜底复位
 function resumeIfPaused() {
   if (!currentAudio || currentAudio.ended) return
@@ -301,28 +315,44 @@ const playingKey = ref('') // 当前正在播放的按钮标识
 
 // 词句发音：先完整下载音频（fetch→blob）再本地播放，避免流式播放中途断、以及资源未就绪导致的误兜底二次请求；失败最多重试一次
 // type：word/phrase/sentence，后端据此决定兜底（单词/短语→有道，句子→百度）
+// 播放代次 playSeq：换按钮或点「停止」后，旧请求即使下载完成也不再播放，保证同一时刻只有一次发音
+let playSeq = 0
+let playAbort = null
+// 作废尚未完成的下载（用户点「停止」或切到别的按钮时），避免停完又响起来
+function cancelPendingPlay() {
+  playSeq++
+  if (playAbort) { try { playAbort.abort() } catch (e) {} playAbort = null }
+}
 function playTts(text, onEnded, onFail, type = 'word') {
   // _ 时间戳防缓存：历史上句子响应曾被浏览器缓存（max-age=86400），URL 加随机参数强制绕过浏览器/任何缓存层，保证每次实时生成
   const url = `/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(settings.value.sentenceVoice)}&type=${encodeURIComponent(type)}&_=${Date.now()}`
+  const seq = ++playSeq
+  if (playAbort) { try { playAbort.abort() } catch (e) {} }
+  const ac = new AbortController()
+  playAbort = ac
   stopAudio()
   let tries = 0
   const attempt = () => {
+    if (seq !== playSeq) return // 已被停止或更新的点击取代，直接放弃
     tries++
-    fetch(url)
+    fetch(url, { signal: ac.signal })
       .then((r) => {
         if (!r.ok) throw new Error('http ' + r.status)
         return r.blob()
       })
       .then((blob) => {
+        if (seq !== playSeq) return // 过期请求：不播放
         if (!blob || blob.size < 500) throw new Error('empty')
-        const au = new Audio(URL.createObjectURL(blob))
+        const objUrl = URL.createObjectURL(blob)
+        const au = new Audio(objUrl)
         currentAudio = au
-        au.onended = () => { URL.revokeObjectURL(url); onEnded && onEnded() }
-        au.onerror = () => { URL.revokeObjectURL(url); onEnded && onEnded() }
+        au.onended = () => { URL.revokeObjectURL(objUrl); onEnded && onEnded() }
+        au.onerror = () => { URL.revokeObjectURL(objUrl); onEnded && onEnded() }
         return au.play()
       })
       .catch((e) => {
         if (e && e.name === 'AbortError') return // 用户/系统主动停止，不重试
+        if (seq !== playSeq) return // 过期请求的失败，不兜底
         if (tries < 2) setTimeout(attempt, 600)
         else onFail && onFail()
       })
@@ -332,6 +362,8 @@ function playTts(text, onEnded, onFail, type = 'word') {
 
 function speak(word, type = 'word', onDone = null, key = '') {
   if (!word) return
+  // 同一个按钮再点一次：停止发声
+  if (isSamePlaying(key)) { stopSpeaking(); return }
   const text = String(word).trim()
   // 兼容旧调用（type 传数字 0 时按文本推断）；否则按调用方传入的词句类型
   const wordType = type && typeof type === 'string' ? type : (/\s/.test(text) ? 'phrase' : 'word')
@@ -348,7 +380,10 @@ function speak(word, type = 'word', onDone = null, key = '') {
 
 // 英音/美音发音（详情弹框）：有道 dictvoice type=1 英音、type=2 美音（以有道官方页面为准），失败兜底本服务
 function speakAccent(word, accent, key = '') {
-  if (!word || audioPlaying.value) return
+  if (!word) return
+  // 同一个按钮再点一次：停止发声
+  if (isSamePlaying(key)) { stopSpeaking(); return }
+  if (audioPlaying.value) return
   const text = String(word).trim()
   audioPlaying.value = true
   playingKey.value = key
@@ -635,6 +670,8 @@ async function openWordBubble(word, el) {
 // 朗读例句（走本服务 /api/tts，豆包发音，完整下载后本地播放）
 function speakSentence(sentence, key = '') {
   if (!sentence) return
+  // 同一个按钮再点一次：停止发声
+  if (isSamePlaying(key)) { stopSpeaking(); return }
   audioPlaying.value = true
   playingKey.value = key
   playTts(String(sentence).trim(), () => {
